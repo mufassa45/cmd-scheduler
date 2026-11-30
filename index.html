@@ -368,7 +368,7 @@ button:focus:not(:focus-visible){outline:none}
 <section class="sec" id="s-export"><div id="exportOut"></div></section>
 </main>
 <nav>
-  <button data-s="week" class="on"><b>📅</b>Week</button>
+  <button data-s="week" class="on"><b>📅</b>Schedule</button>
   <button data-s="today"><b>📌</b>Today</button>
   <button data-s="hours"><b>⏱</b>Hours</button>
   <button data-s="setup"><b>👥</b>Setup</button>
@@ -552,6 +552,29 @@ if(typeof module!=="undefined")module.exports={isoDate,today,parseDate,addDays,s
 // ---------- app ----------
 const K="cmd_sched_v1";
 const ROLES=["Paramedic","AEMT","EMT","RN","LVN","Nurse Practitioner","PA","MD / DO","Medical Assistant","Other"];
+
+function normalizeRoles(list){
+  const out=[],seen=new Set();
+  for(const r of(Array.isArray(list)?list:[])){
+    const s=String(r||"").trim();
+    if(!s)continue;
+    const key=s.toLowerCase();
+    if(seen.has(key))continue;
+    seen.add(key);out.push(s);
+  }
+  return out;
+}
+function ensureRoles(){
+  if(!Array.isArray(S.roles))S.roles=ROLES.slice();
+  S.roles=normalizeRoles(S.roles);
+}
+function rolesList(current){
+  ensureRoles();
+  const list=S.roles.slice();
+  const cur=String(current||"").trim();
+  if(cur&&!list.some(r=>r.toLowerCase()===cur.toLowerCase()))list.push(cur);
+  return list;
+}
 const COLORS=["day","night","shift24","#2563EB","#0D9488","#7C3AED","#DB2777","#EA580C","#0891B2","#4F46E5","#16A34A","#334155"];
 const DEFAULT_TPL=[
   {id:"t-day",name:"Day",start:"06:00",end:"18:00",color:"day"},
@@ -619,7 +642,7 @@ function seedExamples(weekStart){
 
 function emptyState(){
   const seed=seedExamples(startOfWeek(today(),0));
-  return{employees:seed.employees,sites:seed.sites,templates:DEFAULT_TPL.map(t=>({...t})),shifts:seed.shifts,settings:{minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"}};
+  return{employees:seed.employees,sites:seed.sites,templates:DEFAULT_TPL.map(t=>({...t})),shifts:seed.shifts,roles:ROLES.slice(),settings:{minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"}};
 }
 
 function normalizeState(d){
@@ -629,6 +652,7 @@ function normalizeState(d){
     sites:Array.isArray(d.sites)?d.sites.slice():[],
     templates:Array.isArray(d.templates)&&d.templates.length?d.templates.slice():DEFAULT_TPL.map(t=>({...t})),
     shifts:Array.isArray(d.shifts)?d.shifts.slice():[],
+    roles:Array.isArray(d.roles)?normalizeRoles(d.roles):ROLES.slice(),
     settings:Object.assign({minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"},d.settings||{})
   };
 }
@@ -1533,7 +1557,7 @@ function renderToday(){
   let h=`<div class="card"><h2>Today · ${esc(weekdayName(d,"long"))} ${esc(formatMD(d))}</h2>
     <p class="mut">${list.length} shift${list.length===1?"":"s"} · ${list.filter(s=>!s.employeeId).length} open</p></div>`;
   if(!S.sites.length){h+=`<div class="card"><p>Add job sites in Setup to start scheduling.</p></div>`;$("todayOut").innerHTML=h;return;}
-  if(!list.length)h+=`<div class="card"><p class="mut">Nothing scheduled today. Jump to the <button class="link" data-act="go" data-tab="week">week board</button> to add shifts.</p></div>`;
+  if(!list.length)h+=`<div class="card"><p class="mut">Nothing scheduled today. Jump to the <button class="link" data-act="go" data-tab="week">Schedule board</button> to add shifts.</p></div>`;
   const bySite={};
   for(const si of S.sites)bySite[si.id]=[];
   for(const s of list)(bySite[s.siteId]||=[]).push(s);
@@ -1609,6 +1633,16 @@ function renderSetup(){
     h+=`<li><button class="row-between wide s" data-act="edit-emp" data-id="${e.id}"><span><b>${esc(e.name)}</b><div class="mut">${esc(e.role||"")}${e.phone?" · "+esc(e.phone):""}</div></span><span class="mut">Edit</span></button></li>`;
   }
   h+=`</ul><button data-act="add-emp">+ Add employee</button></div>`;
+  ensureRoles();
+  h+=`<div class="card"><h2>Positions / Roles</h2>
+    <p class="mut">These appear in the Role dropdown when you add or edit staff. Removing a position does not change anyone already assigned to it.</p>`;
+  if(!S.roles.length)h+=`<p class="mut">No positions yet.</p>`;
+  h+=`<ul class="editlist">`;
+  for(const r of S.roles){
+    const n=S.employees.filter(e=>(e.role||"")===r).length;
+    h+=`<li><button class="row-between wide s" data-act="edit-role" data-role="${esc(r)}"><span><b>${esc(r)}</b>${n?`<div class="mut">${n} staff</div>`:""}</span><span class="mut">Edit</span></button></li>`;
+  }
+  h+=`</ul><button data-act="add-role">+ Add position</button></div>`;
   h+=`<div class="card"><h2>Job sites</h2>`;
   if(!S.sites.length)h+=`<p class="mut">No sites yet.</p>`;
   h+=`<ul class="editlist">`;
@@ -1644,13 +1678,23 @@ function renderSetup(){
 }
 
 function empForm(existing){
-  const e=existing||{name:"",role:"Paramedic",phone:""};
+  const e=existing||{name:"",role:"",phone:""};
+  const roleOpts=rolesList(e.role);
+  const selected=e.role||roleOpts[0]||"";
   openSheet(`<div class="sheet-h"><h2>${existing?"Edit employee":"Add employee"}</h2><button class="x" data-act="close">✕</button></div>
     <label>Name</label><input id="fName" value="${esc(e.name||"")}" autocomplete="name" autocapitalize="words">
-    <label>Role / cert</label><select id="fRole">${ROLES.map(r=>`<option${e.role===r?" selected":""}>${r}</option>`).join("")}</select>
+    <label>Role / cert</label><select id="fRole">${roleOpts.length?roleOpts.map(r=>`<option${r===selected?" selected":""}>${esc(r)}</option>`).join(""):`<option value="">Add a position in Setup first</option>`}</select>
     <label>Phone (optional, for texting the schedule)</label><input id="fPhone" type="tel" inputmode="tel" value="${esc(e.phone||"")}" placeholder="555-123-4567">
     <button data-act="save-emp" data-id="${existing?existing.id:""}">Save</button>
     ${existing?`<button class="danger s" data-act="delete-emp" data-id="${existing.id}">Remove employee</button>`:""}`);
+  setTimeout(()=>{const n=$("fName");if(n)n.focus();},50);
+}
+function roleForm(existing){
+  const name=existing||"";
+  openSheet(`<div class="sheet-h"><h2>${existing?"Edit position":"Add position"}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>
+    <label>Position / role</label><input id="fName" value="${esc(name)}" autocomplete="off" autocapitalize="words" placeholder="Nurse Practitioner, Site Lead…">
+    <button data-act="save-role" data-prev="${esc(name)}">Save</button>
+    ${existing?`<button class="danger s" data-act="delete-role" data-role="${esc(existing)}">Remove position</button>`:""}`);
   setTimeout(()=>{const n=$("fName");if(n)n.focus();},50);
 }
 function siteForm(existing){
@@ -1775,9 +1819,7 @@ function importJSON(){
   try{
     const d=JSON.parse(j);
     if(!d||!Array.isArray(d.employees)||!Array.isArray(d.sites)||!Array.isArray(d.shifts))throw new Error("shape");
-    S=d;
-    S.templates=Array.isArray(S.templates)&&S.templates.length?S.templates:DEFAULT_TPL.map(t=>({...t}));
-    S.settings=Object.assign({minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"},S.settings||{});
+    S=normalizeState(d);
     UI.week=startOfWeek(today(),S.settings.weekStartsOn);
     UI.mode=S.settings.viewMode||"site";
     save();render();toast("Backup restored.");
@@ -1900,7 +1942,7 @@ document.addEventListener("click",ev=>{
   if(act==="edit-emp"){empForm(emp(btn.dataset.id));return;}
   if(act==="save-emp"){
     const name=($("fName")&&$("fName").value||"").trim();if(!name){toast("Enter a name.");return;}
-    const role=$("fRole")?$("fRole").value:"Paramedic";
+    const role=($("fRole")&&$("fRole").value||"").trim();
     const phone=$("fPhone")?$("fPhone").value.trim():"";
     if(btn.dataset.id){const e=emp(btn.dataset.id);if(e){e.name=name;e.role=role;e.phone=phone;e.example=false;}}
     else S.employees.push({id:uid(),name,role,phone,example:false});
@@ -1912,6 +1954,30 @@ document.addEventListener("click",ev=>{
     S.employees=S.employees.filter(e=>e.id!==id);
     S.shifts.forEach(s=>{if(s.employeeId===id)s.employeeId=null;});
     save();closeSheet();render();toast("Employee removed.");return;
+  }
+  if(act==="add-role"){roleForm(null);return;}
+  if(act==="edit-role"){roleForm(btn.dataset.role||"");return;}
+  if(act==="save-role"){
+    const name=($("fName")&&$("fName").value||"").trim();if(!name){toast("Enter a position name.");return;}
+    ensureRoles();
+    const prev=(btn.dataset.prev||"").trim();
+    const clash=S.roles.some(r=>r.toLowerCase()===name.toLowerCase()&&r.toLowerCase()!==prev.toLowerCase());
+    if(clash){toast("That position is already on the list.");return;}
+    if(prev){
+      const i=S.roles.findIndex(r=>r.toLowerCase()===prev.toLowerCase());
+      if(i>=0)S.roles[i]=name;else S.roles.push(name);
+      if(prev.toLowerCase()!==name.toLowerCase())S.employees.forEach(e=>{if((e.role||"")===prev)e.role=name;});
+    }else S.roles.push(name);
+    S.roles=normalizeRoles(S.roles);
+    save();closeSheet();render();toast("Position saved.");return;
+  }
+  if(act==="delete-role"){
+    const role=(btn.dataset.role||"").trim();if(!role)return;
+    ensureRoles();
+    const n=S.employees.filter(e=>(e.role||"")===role).length;
+    if(!confirm("Remove “"+role+"” from the positions list"+(n?"? "+n+" staff member"+(n===1?"":"s")+" will keep this role until you change them":"")+"?"))return;
+    S.roles=S.roles.filter(r=>r.toLowerCase()!==role.toLowerCase());
+    save();closeSheet();render();toast("Position removed.");return;
   }
   if(act==="add-site"){siteForm(null);return;}
   if(act==="edit-site"){siteForm(site(btn.dataset.id));return;}
