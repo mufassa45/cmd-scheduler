@@ -13,7 +13,7 @@
 try{var t=localStorage.getItem("cmd_sched_theme")||"clean";
 var alias={clinical:"clean",slate:"obsidian",forest:"emerald",sand:"espresso",navy:"fire"};
 if(alias[t])t=alias[t];
-if(!/^(clean|obsidian|midnight|fire|emerald|indigo|espresso|daylight)$/.test(t))t="clean";
+if(!/^(clean|obsidian|midnight|fire|emerald|indigo|espresso|daylight|cmd)$/.test(t))t="clean";
 document.documentElement.setAttribute("data-theme",t);}catch(e){document.documentElement.setAttribute("data-theme","clean");}
 </script>
 <style>
@@ -161,6 +161,28 @@ html[data-theme="daylight"],.theme-preview[data-theme="daylight"]{
   --shift-night:#4A00B8;--shift-night-fg:#fff;
   --shift-24:#B00020;--shift-24-fg:#fff;
 }
+html[data-theme="cmd"],.theme-preview[data-theme="cmd"]{
+  /* CMD brand theme. Colors sampled from the CMD logo: blue #27388F, orange #FF6700, white. */
+  /* Orange text on white is too faint to read, so orange is used for accents (stripe, 24h shift) with dark text on it. */
+  color-scheme:light;
+  --navy:#27388F;--teal:#27388F;--bg:#F3F5FB;--surface:#fff;--t:#111827;--m:#4B5563;--line:#D9DEEF;
+  --danger:#B91C1C;--warn:#B45309;--open:#B7380A;--ok:#047857;
+  --header-bg:#27388F;--header-fg:#fff;--header-chip:#ffffff26;
+  --header-grad:linear-gradient(135deg,#2E41A3 0%,#27388F 55%,#1F2D75 100%);
+  --nav-bg:#fff;--nav-border:#D9DEEF;--nav-fg:#4B5563;--nav-on:#27388F;
+  --btn-s:#E6EAF7;--btn-s-fg:#111827;--input-bg:#fff;--input-border:#B8C0DD;
+  --seg-bg:#E6EAF7;--seg-on:#fff;--banner:#E8ECFA;--banner-warn:#FFF4E5;--banner-open:#FFEDE0;
+  --grid-head:#E9ECF8;--today:#FFEBDA;--has-open:#FFE9E3;--out:#F3F5FB;--out-fg:#5B6370;
+  --sheet:#fff;--mask:#111B4573;--shadow:0 1px 2px #27388F14,0 8px 24px #27388F14;
+  --bar:#D9DEEF;--pick:#F3F5FB;--toast-bg:#1B2766;--chip-fg:#fff;--focus:#27388F;
+  --header-shadow:0 3px 0 #FF6700;
+  --btn:#27388F;--btn-fg:#fff;
+  --shift-day:#27388F;--shift-day-fg:#fff;
+  --shift-night:#151E4C;--shift-night-fg:#fff;
+  --shift-24:#FF6700;--shift-24-fg:#111827;
+}
+/* CMD theme only: show the small CMD logo next to the title */
+html[data-theme="cmd"] header h1::before{content:"";display:inline-block;width:30px;height:30px;margin-right:9px;vertical-align:-8px;background:url(cmd-logo.png) center/contain no-repeat}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 html{background:var(--bg)}
@@ -227,6 +249,8 @@ nav button.on{color:var(--nav-on)}nav b{display:block;font-size:20px}
 .chip.open{background:var(--surface);color:var(--open);box-shadow:none;border:1.5px dashed var(--open)}
 .chip.open .cn,.chip.open .cwho{color:var(--open)}
 .chip.bad{outline:2px solid var(--danger);outline-offset:1px}
+/* Keep the shift text readable on its colored chip; only the red outline marks the conflict. */
+.chip.bad:not(.open),.mchip.bad:not(.open),.ashift-tag.bad:not(.open){color:var(--chip-fg,#fff)}
 .hrs{font-size:12px;font-weight:750;margin-top:2px;font-variant-numeric:tabular-nums}.hrs.bad,.bad{color:var(--danger)}
 .hours-strip{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;padding:10px 2px 16px;align-items:center}
 .hours-strip span{margin-right:0;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-variant-numeric:tabular-nums}
@@ -276,6 +300,8 @@ ul.plain{margin:0;padding-left:18px}
   table.pt.tight td,table.pt.tight th{padding:4px 6px}
   .pchip{border-left:4px solid #444;padding:2px 0 2px 6px;margin:0 0 6px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #printArea h2{font-size:14px;margin:14px 0 6px}
+  .pclosed{background:#e5e7eb;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pclosed-tag{font-weight:700;text-transform:uppercase;font-size:10px}
 }
 .cal-tools{margin-bottom:4px}
 .mcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);margin-bottom:10px}
@@ -331,6 +357,22 @@ ul.plain{margin:0;padding-left:18px}
 .theme-preview .tp-day{background:var(--shift-day)}
 .theme-preview .tp-night{background:var(--shift-night)}
 .theme-preview .tp-24{background:var(--shift-24)}
+
+/* ----- "Site closed" look (works in every theme because it only uses theme colors) ----- */
+.gcell.closed,.ghead.closed,.mcal .mday.closed,.aday.closed{
+  background-color:var(--grid-head);
+  background-color:color-mix(in srgb,var(--t) 10%,var(--surface));
+  background-image:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--t) 9%,transparent) 7px 14px);
+}
+.closed-tag{display:inline-block;background:var(--t);color:var(--surface);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:750;letter-spacing:.03em;text-transform:uppercase;line-height:1.3;margin-bottom:4px}
+.closed-why{font-size:11px;color:var(--t);font-weight:600;margin:0 0 5px;word-break:break-word;line-height:1.25}
+.closed-box{margin-top:14px;padding-top:4px;border-top:1px solid var(--line)}
+.closed-box h3{margin:10px 0 0}
+.chip .cclosed{font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;text-decoration:underline}
+.aday .closed-tag{margin:0 0 0 8px}
+@media (max-width:720px){
+  .mcal .closed-tag{font-size:9px;padding:1px 3px;margin-bottom:2px;letter-spacing:0;word-break:break-word}
+}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 button:focus:not(:focus-visible){outline:none}
 @media (max-width:720px){
@@ -642,9 +684,25 @@ function seedExamples(weekStart){
 
 function emptyState(){
   const seed=seedExamples(startOfWeek(today(),0));
-  return{employees:seed.employees,sites:seed.sites,templates:DEFAULT_TPL.map(t=>({...t})),shifts:seed.shifts,roles:ROLES.slice(),settings:{minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"}};
+  return{employees:seed.employees,sites:seed.sites,templates:DEFAULT_TPL.map(t=>({...t})),shifts:seed.shifts,roles:ROLES.slice(),settings:{minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site",closures:[]}};
 }
 
+// Closed days ("Site closed") are stored as a list in settings.closures.
+// Each item looks like {date:"2026-12-25", siteId:"" or a site id, reason:"Holiday"}.
+// siteId "" means every site is closed that day. They live inside "settings" on purpose:
+// older copies of the app keep unknown settings when they save, so they won't wipe closed days.
+function normalizeClosures(list){
+  const out=[],seen=new Set();
+  for(const c of(Array.isArray(list)?list:[])){
+    if(!c||typeof c.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(c.date))continue;
+    const siteId=typeof c.siteId==="string"?c.siteId:"";
+    const key=c.date+"|"+siteId;
+    if(seen.has(key))continue;
+    seen.add(key);
+    out.push({date:c.date,siteId,reason:String(c.reason||"").trim().slice(0,60)});
+  }
+  return out;
+}
 function normalizeState(d){
   if(!d||typeof d!=="object")return emptyState();
   return{
@@ -653,7 +711,11 @@ function normalizeState(d){
     templates:Array.isArray(d.templates)&&d.templates.length?d.templates.slice():DEFAULT_TPL.map(t=>({...t})),
     shifts:Array.isArray(d.shifts)?d.shifts.slice():[],
     roles:Array.isArray(d.roles)?normalizeRoles(d.roles):ROLES.slice(),
-    settings:Object.assign({minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site"},d.settings||{})
+    settings:(()=>{
+      const st=Object.assign({minRestHours:8,maxWeekHours:60,weekStartsOn:0,viewMode:"site",closures:[]},d.settings||{});
+      st.closures=normalizeClosures(st.closures);
+      return st;
+    })()
   };
 }
 function load(){
@@ -909,6 +971,73 @@ let UI={week:startOfWeek(today(),S.settings.weekStartsOn),month:startOfMonth(tod
 function emp(id){return S.employees.find(e=>e.id===id);}
 function site(id){return S.sites.find(s=>s.id===id);}
 function tpl(id){return S.templates.find(t=>t.id===id);}
+
+// ----- site closed -----
+// Find the closure that applies to a day. With a siteId: that site's own closure, or an "all sites" one.
+// With siteId "" (or none): only an "all sites" closure counts. Returns null when the site is open.
+function closureFor(date,siteId){
+  const list=(S.settings&&S.settings.closures)||[];
+  const all=list.find(c=>c.date===date&&c.siteId==="")||null;
+  if(!siteId)return all;
+  return list.find(c=>c.date===date&&c.siteId===siteId)||all;
+}
+// Shifts already on that day (for one site, or every site when siteId is "").
+function shiftsInScope(date,siteId){return S.shifts.filter(s=>s.date===date&&(!siteId||s.siteId===siteId));}
+// Shifts that are sitting on a day their site is closed (kept, never deleted).
+function shiftsOnClosedDays(list){return list.filter(s=>closureFor(s.date,s.siteId));}
+// Small dark "Site closed" label, with the reason underneath when there is one.
+function closedTagHtml(hit,withReason){
+  return `<span class="closed-tag">Site closed</span>${withReason&&hit&&hit.reason?`<div class="closed-why">${esc(hit.reason)}</div>`:""}`;
+}
+// Notice shown at the top of a day/cell sheet when the site is closed.
+function closedNoteHtml(date,siteId){
+  const hit=closureFor(date,siteId);
+  if(!hit)return"";
+  const n=shiftsInScope(date,siteId).length;
+  const who=hit.siteId===""?(S.sites.length>1?"All sites are":"The site is"):(site(hit.siteId)?displayName(site(hit.siteId).name):"This site")+" is";
+  return `<div class="banner warn">${closedTagHtml(hit,false)}<div>${esc(who)} closed this day${hit.reason?" — "+esc(hit.reason):""}.${n?` ${n} shift${n===1?"":"s"} below ${n===1?"is":"are"} kept.`:""}</div></div>`;
+}
+// Buttons at the bottom of a sheet to mark closed / reopen. siteId "" means the whole day (all sites).
+function closedControlsHtml(date,siteId){
+  const scope=siteId||"";
+  const hit=closureFor(date,scope);
+  const label=scope&&site(scope)?displayName(site(scope).name):(S.sites.length>1?"all sites":"site");
+  let h=`<div class="closed-box"><h3>Site closed</h3>`;
+  if(hit){
+    h+=`<label for="fClosedReason">Reason (optional)</label>
+      <input id="fClosedReason" maxlength="60" value="${esc(hit.reason||"")}" placeholder="Holiday" autocomplete="off">
+      <div class="row tight"><button class="s" data-act="close-reason" data-date="${date}" data-site="${esc(hit.siteId)}">Save reason</button>
+      <button class="s" data-act="close-toggle" data-date="${date}" data-site="${esc(hit.siteId)}">Reopen (undo)</button></div>`;
+  }else{
+    h+=`<p class="mut">Shade this day as closed. Shifts already scheduled are kept.</p>
+      <label for="fClosedReason">Reason (optional)</label>
+      <input id="fClosedReason" maxlength="60" placeholder="Holiday" autocomplete="off">
+      <button class="s" data-act="close-toggle" data-date="${date}" data-site="${esc(scope)}" data-reason="1">Mark ${esc(label)} closed</button>`;
+  }
+  // On the whole-day sheet with several sites, let the scheduler close just one of them.
+  if(!scope&&S.sites.length>1){
+    h+=`<p class="mut">Or close just one site:</p><div class="chips-row">${S.sites.map(si=>{
+      const own=closureFor(date,si.id);const on=!!own&&own.siteId===si.id;
+      return `<button type="button" class="mini ${on?"on":""}" data-act="close-toggle" data-date="${date}" data-site="${si.id}">${esc(displayName(si.name))}${on?" · closed ✓":""}</button>`;
+    }).join("")}</div>`;
+  }
+  return h+`</div>`;
+}
+// Mark a day (or one site on that day) closed, or reopen it if it already is. Never touches shifts.
+function toggleClosure(date,siteId,reason){
+  const list=S.settings.closures||(S.settings.closures=[]);
+  const i=list.findIndex(c=>c.date===date&&c.siteId===siteId);
+  const where=weekdayName(date,"short")+" "+formatMD(date);
+  if(i>=0){
+    list.splice(i,1);
+    save();closeSheet();render();toast("Reopened "+where+".");return;
+  }
+  const n=shiftsInScope(date,siteId).length;
+  if(n&&!confirm(n+" shift"+(n===1?" is":"s are")+" already scheduled then. They will be kept (nothing is deleted) and flagged as being on a closed day.\n\nMark it closed anyway?"))return;
+  list.push({date,siteId,reason:String(reason||"").trim().slice(0,60)});
+  S.settings.closures=normalizeClosures(list);
+  save();closeSheet();render();toast("Marked closed. Tap the day again to undo.");
+}
 function hasExamples(){return S.employees.some(e=>e.example)||S.sites.some(s=>s.example)||S.shifts.some(s=>s.example);}
 function clearExamples(){
   const exEmp=new Set(S.employees.filter(e=>e.example).map(e=>e.id));
@@ -971,13 +1100,15 @@ function renderWeek(){
       <ul>${conf.map(c=>{const e=emp(c.employeeId);return `<li>${esc(e?displayName(e.name):"Staff")}: ${esc(c.message)}</li>`;}).join("")}</ul></div>`;
   }
   if(open.length)h+=`<div class="banner open no-print"><b>${open.length} open shift${open.length>1?"s":""}</b> — unfilled cells are highlighted.</div>`;
+  const onClosed=shiftsOnClosedDays(weekShifts());
+  if(onClosed.length)h+=`<div class="banner warn no-print"><b>${onClosed.length} shift${onClosed.length>1?"s are":" is"} on a closed day</b> — kept as is. Reopen the day, or move or delete ${onClosed.length>1?"them":"it"}.</div>`;
   if(!S.sites.length||!S.employees.length){
     h+=`<div class="card"><p>Add your staff and job sites in <button class="link" data-act="go" data-tab="setup">Setup</button>, then tap a cell to build the week. No typing once the lists are in.</p></div>`;
   }
   if(!rows.length){$("weekOut").innerHTML=h;return;}
   h+=`<p class="mut no-print swipe-hint">Swipe the board sideways to see the rest of the week.</p><div class="gridwrap"><div class="grid" style="--cols:${dates.length}">
     <div class="ghead sticky-col">${mode==="site"?"Site":"Staff"}</div>
-    ${dates.map((d,i)=>`<div class="ghead ${d===todayStr?"today":""}" data-act="day-menu" data-date="${d}"><b>${weekdayName(d,"short")}</b><div class="mut">${formatMD(d)}</div></div>`).join("")}`;
+    ${dates.map((d,i)=>{const dc=closureFor(d,"");return `<div class="ghead ${d===todayStr?"today":""} ${dc?"closed":""}" data-act="day-menu" data-date="${d}"><b>${weekdayName(d,"short")}</b><div class="mut">${formatMD(d)}</div>${dc?closedTagHtml(dc,false):""}</div>`;}).join("")}`;
   for(const row of rows){
     const label=displayName(row.name);
     const sub=mode==="site"?(row.client||""):(row.role||"");
@@ -988,14 +1119,19 @@ function renderWeek(){
       const cellShifts=S.shifts.filter(s=>s.date===d&&(mode==="site"?s.siteId===row.id:s.employeeId===row.id))
         .sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
       const isOpen=cellShifts.some(s=>!s.employeeId);
-      h+=`<div class="gcell tap ${d===todayStr?"today":""} ${isOpen?"has-open":""}" data-act="cell" data-mode="${mode}" data-id="${row.id}" data-date="${d}">`;
-      if(!cellShifts.length)h+=`<span class="plus">+</span>`;
+      // A cell is closed when its site is closed (By site) or every site is closed (By person).
+      const cellClosed=closureFor(d,mode==="site"?row.id:"");
+      h+=`<div class="gcell tap ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${cellClosed?"closed":""}" data-act="cell" data-mode="${mode}" data-id="${row.id}" data-date="${d}">`;
+      if(cellClosed)h+=closedTagHtml(cellClosed,true);
+      if(!cellShifts.length&&!cellClosed)h+=`<span class="plus">+</span>`;
       for(const s of cellShifts){
         const t=tpl(s.templateId);const e=emp(s.employeeId);
         const name=mode==="site"?(e?displayName(e.name):"OPEN"):(site(s.siteId)?displayName(site(s.siteId).name):"?");
         const overEmp=conf.some(c=>c.type==="overhours"&&e&&c.employeeId===e.id);
         const warn=confShift.has(s.id)||overEmp;
-        h+=`<div class="chip ${s.employeeId?"":"open"} ${warn?"bad":""}" style="${toneStyle(t)}"><span class="cn">${esc((t&&t.name)||"Custom")}</span><span class="cwho">${esc(name)}</span></div>`;
+        // In By person view a single closed site is flagged on its own shift chip.
+        const siteShut=!cellClosed&&closureFor(d,s.siteId);
+        h+=`<div class="chip ${s.employeeId?"":"open"} ${warn?"bad":""}" style="${toneStyle(t)}"><span class="cn">${esc((t&&t.name)||"Custom")}</span><span class="cwho">${esc(name)}</span>${siteShut?`<span class="cclosed">Site closed</span>`:""}</div>`;
       }
       h+=`</div>`;
     }
@@ -1025,7 +1161,8 @@ const THEMES=[
   {id:"emerald",name:"Emerald Ops",desc:"Fresh mint surfaces and forest header"},
   {id:"indigo",name:"Royal Indigo",desc:"Soft lavender board with violet accents"},
   {id:"espresso",name:"Warm Espresso",desc:"Cream stone with terracotta and espresso"},
-  {id:"daylight",name:"Daylight Contrast",desc:"High contrast for bright sunlight"}
+  {id:"daylight",name:"Daylight Contrast",desc:"High contrast for bright sunlight"},
+  {id:"cmd",name:"CMD Health Partners",desc:"Royal blue and orange from the CMD logo"}
 ];
 function themeId(id){id=THEME_ALIASES[id]||id;return THEMES.some(t=>t.id===id)?id:"clean";}
 function currentTheme(){return themeId(document.documentElement.getAttribute("data-theme"));}
@@ -1125,6 +1262,10 @@ function renderMonth(){
   const confShift=new Set(visibleIssues.flatMap(c=>c.shiftIds||[]));
   const confDays=conflictDatesForMonth(visibleIssues);
   const open=openShiftsMonth(S.shifts,monthStart,filter);
+  // Closed days: with a site filter use that site; otherwise a day is "closed" only when all sites are.
+  const closedScope=filter.type==="site"?filter.id:"";
+  const onClosedMonth=shiftsOnClosedDays(visible);
+  const partialClosed=d=>S.sites.filter(si=>{const c=closureFor(d,si.id);return c&&c.siteId===si.id;}).length;
   const byDate={};
   for(const s of S.shifts){
     if(filter.type==="site"&&filter.id&&s.siteId!==filter.id)continue;
@@ -1148,6 +1289,7 @@ function renderMonth(){
       <ul>${visibleIssues.map(c=>{const e=emp(c.employeeId);return `<li>${esc(e?displayName(e.name):"Staff")}: ${esc(c.message)}</li>`;}).join("")}</ul></div>`;
   }
   if(open.length)h+=`<div class="banner open no-print"><b>${open.length} open shift${open.length>1?"s":""} this month</b> — unfilled days are highlighted.</div>`;
+  if(onClosedMonth.length)h+=`<div class="banner warn no-print"><b>${onClosedMonth.length} shift${onClosedMonth.length>1?"s are":" is"} on a closed day this month</b> — kept as is. Tap the day to reopen it or change the shifts.</div>`;
   if(!S.sites.length||!S.employees.length){
     h+=`<div class="card"><p>Add your staff and job sites in <button class="link" data-act="go" data-tab="setup">Setup</button>, then tap a day to add shifts.</p></div>`;
   }
@@ -1159,8 +1301,10 @@ function renderMonth(){
     const list=byDate[d]||[];
     const isOpen=list.some(s=>!s.employeeId);
     const warn=confDays.has(d);
-    h+=`<div class="mday ${inM?"":"out"} ${d===todayStr?"today":""} ${isOpen?"has-open":""}" data-act="month-day" data-date="${d}">
-      <div class="mdn"><span>${parseDate(d).getDate()}</span>${warn?`<span class="mflag" title="Conflict"></span>`:""}</div>`;
+    const dayClosed=closureFor(d,closedScope);
+    const somePartial=!dayClosed&&!closedScope?partialClosed(d):0;
+    h+=`<div class="mday ${inM?"":"out"} ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${dayClosed?"closed":""}" data-act="month-day" data-date="${d}">
+      <div class="mdn"><span>${parseDate(d).getDate()}</span>${warn?`<span class="mflag" title="Conflict"></span>`:""}</div>${dayClosed?closedTagHtml(dayClosed,true):somePartial?`<span class="closed-tag">${somePartial} site${somePartial>1?"s":""} closed</span>`:""}`;
     const shown=list.slice(0,maxChips);
     const rest=list.length-shown.length;
     for(const s of shown){
@@ -1192,14 +1336,15 @@ function renderMonth(){
   }
   h+=`</div>`;
   h+=`<div class="magenda">`;
-  const agendaDays=grid.filter(d=>inMonth(d,monthStart)&&((byDate[d]&&byDate[d].length)||d===todayStr));
+  const agendaDays=grid.filter(d=>inMonth(d,monthStart)&&((byDate[d]&&byDate[d].length)||d===todayStr||closureFor(d,closedScope)));
   if(!agendaDays.length)h+=`<p class="mut">No shifts this month${filter.type!=="all"?" in this filter":""}. Tap a date on the calendar to add one.</p>`;
   for(const d of agendaDays){
     const list=byDate[d]||[];
     const isOpen=list.some(s=>!s.employeeId);
     const warn=confDays.has(d);
-    h+=`<button type="button" class="aday ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${list.length?"":"empty"}" data-act="month-day" data-date="${d}">
-      <div class="aday-h"><b>${esc(weekdayName(d,"short"))} ${parseDate(d).getDate()}</b><span class="mut">${list.length?list.length+" shift"+(list.length>1?"s":""):"No shifts"}${warn?" · conflict":""}</span></div>`;
+    const dayClosed=closureFor(d,closedScope);
+    h+=`<button type="button" class="aday ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${list.length?"":"empty"} ${dayClosed?"closed":""}" data-act="month-day" data-date="${d}">
+      <div class="aday-h"><b>${esc(weekdayName(d,"short"))} ${parseDate(d).getDate()}${dayClosed?closedTagHtml(dayClosed,false):""}</b><span class="mut">${list.length?list.length+" shift"+(list.length>1?"s":""):"No shifts"}${warn?" · conflict":""}${dayClosed&&dayClosed.reason?" · "+esc(dayClosed.reason):""}</span></div>`;
     for(const s of list){
       const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
       const color=(t&&t.color)||"#44403c";
@@ -1238,6 +1383,8 @@ function showDayDetail(date){
   const confShift=new Set(issues.flatMap(c=>c.shiftIds||[]));
   let h=`<div class="sheet-h"><h2>${esc(weekdayName(date,"long")+" "+formatMD(date))}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>`;
   if(!inMonth(date,UI.month))h+=`<p class="mut">${esc(formatMonthLabel(date))}</p>`;
+  const dayScope=filter.type==="site"?filter.id:"";
+  h+=closedNoteHtml(date,dayScope);
   if(!list.length)h+=`<p class="mut">No shifts this day${filter.type!=="all"?" in this filter":""}. Tap below to add one.</p>`;
   for(const s of list){
     const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
@@ -1250,6 +1397,7 @@ function showDayDetail(date){
   h+=`<button data-act="add-day-shift" data-date="${date}">+ Add shift</button>`;
   h+=`<div class="row tight"><button class="s" data-act="copy-day-start" data-date="${date}">Copy this day…</button>
     <button class="s" data-act="clear-day" data-date="${date}">Clear this day</button></div>`;
+  h+=closedControlsHtml(date,dayScope);
   openSheet(h);
 }
 
@@ -1308,7 +1456,8 @@ function printMonth(){
     for(const d of grid.slice(i,i+7)){
       const list=byDate[d]||[];
       const inM=inMonth(d,monthStart);
-      h+=`<td class="${inM?"":"out"} ${d===todayStr?"today":""}"><b>${parseDate(d).getDate()}</b>`;
+      const shut=closureFor(d,filter.type==="site"?filter.id:"");
+      h+=`<td class="${inM?"":"out"} ${d===todayStr?"today":""} ${shut?"pclosed":""}"><b>${parseDate(d).getDate()}</b>${shut?`<div class="pclosed-tag">Site closed${shut.reason?" — "+esc(shut.reason):""}</div>`:""}`;
       for(const s of list){
         const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
         const color=(t&&t.color)||"#444";
@@ -1357,6 +1506,7 @@ function showCell(mode,id,date){
   const row=mode==="site"?site(id):emp(id);
   const title=(row?row.name:"")+" · "+weekdayName(date,"short")+" "+formatMD(date);
   let h=`<div class="sheet-h"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>`;
+  h+=closedNoteHtml(date,mode==="site"?id:"");
   if(!list.length)h+=`<p class="mut">No shifts yet. Tap below to add one.</p>`;
   for(const s of list){
     const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
@@ -1369,6 +1519,8 @@ function showCell(mode,id,date){
   h+=`<button data-act="add-shift" data-mode="${mode}" data-id="${id}" data-date="${date}">+ Add shift</button>`;
   h+=`<div class="row tight"><button class="s" data-act="copy-day-start" data-date="${date}">Copy this day…</button>
     <button class="s" data-act="clear-day" data-date="${date}">Clear this day</button></div>`;
+  // In By site view the cell belongs to one site, so closing here closes just that site that day.
+  if(mode==="site")h+=closedControlsHtml(date,id);
   openSheet(h);
 }
 
@@ -1500,6 +1652,8 @@ function saveShiftFromForm(){
     if(s){siteId=UI.sheet.siteId||s.siteId;if(mode==="employee")employeeId=s.employeeId;}
   }
   if(!siteId){toast("Pick a job site.");return;}
+  // Adding a new shift on a closed day: ask first, never block.
+  if(UI.sheet.type!=="edit"&&closureFor(UI.sheet.date,siteId)&&!confirm("This site is marked closed on that day. Add the shift anyway?"))return;
   const extra=+((UI.sheet&&UI.sheet.extra)||0);
   const base={
     date:UI.sheet.date,siteId,templateId:times.templateId,employeeId:employeeId||null,
@@ -1523,9 +1677,11 @@ function showDayMenu(date){
   UI.sheet={type:"day",date};
   const n=S.shifts.filter(s=>s.date===date).length;
   let h=`<div class="sheet-h"><h2>${esc(weekdayName(date,"long")+" "+formatMD(date))}</h2><button class="x" data-act="close">✕</button></div>
+    ${closedNoteHtml(date,"")}
     <p class="mut">${n} shift${n===1?"":"s"} this day.</p>
     <button data-act="copy-day-start" data-date="${date}">Copy this day to other days</button>
     <button class="s" data-act="clear-day" data-date="${date}">Clear this day</button>`;
+  h+=closedControlsHtml(date,"");
   openSheet(h);
 }
 
@@ -1563,8 +1719,11 @@ function renderToday(){
   for(const s of list)(bySite[s.siteId]||=[]).push(s);
   for(const si of S.sites){
     const items=bySite[si.id]||[];
+    const shut=closureFor(d,si.id);
     h+=`<div class="card"><h3>${esc(si.name)}</h3>${si.client?`<p class="mut">${esc(si.client)}</p>`:""}`;
-    if(!items.length)h+=`<p class="mut">No coverage today.</p><button class="s" data-act="cell" data-mode="site" data-id="${si.id}" data-date="${d}">+ Add a shift</button>`;
+    if(shut)h+=`<div class="banner warn">${closedTagHtml(shut,false)}<div>Site closed today${shut.reason?" — "+esc(shut.reason):""}.${items.length?" The shifts below are kept.":""} <button class="link" data-act="cell" data-mode="site" data-id="${si.id}" data-date="${d}">Change</button></div></div>`;
+    if(!items.length&&shut){}
+    else if(!items.length)h+=`<p class="mut">No coverage today.</p><button class="s" data-act="cell" data-mode="site" data-id="${si.id}" data-date="${d}">+ Add a shift</button>`;
     for(const s of items){
       const t=tpl(s.templateId),e=emp(s.employeeId);
       const color=(t&&t.color)||"#44403c";
@@ -1751,7 +1910,8 @@ function printWeek(){
     h+=`<tr><td><b>${esc(si.name)}</b>${si.client?`<div class="mut">${esc(si.client)}</div>`:""}</td>`;
     for(const d of dates){
       const list=S.shifts.filter(s=>s.date===d&&s.siteId===si.id).sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
-      h+=`<td>${list.map(s=>{const t=tpl(s.templateId),e=emp(s.employeeId);const color=(t&&t.color)||"#444";
+      const shut=closureFor(d,si.id);
+      h+=`<td${shut?` class="pclosed"`:""}>${shut?`<div class="pclosed-tag">Site closed${shut.reason?" — "+esc(shut.reason):""}</div>`:""}${list.map(s=>{const t=tpl(s.templateId),e=emp(s.employeeId);const color=(t&&t.color)||"#444";
         return `<div class="pchip" style="border-left-color:${printShiftColor(t)}"><b>${esc((t&&t.name)||"Custom")}</b> ${prettyTime(s.start)}–${prettyTime(s.end)}<br>${esc(e?e.name:"OPEN")}${e&&e.role?" · "+esc(e.role):""}</div>`;}).join("")||"&nbsp;"}</td>`;
     }
     h+=`</tr>`;
@@ -1921,6 +2081,17 @@ document.addEventListener("click",ev=>{
     if(!n){toast("Nothing to clear that day.");return;}
     if(!confirm("Remove "+n+" shift"+(n===1?"":"s")+" on "+weekdayName(date,"short")+"?"))return;
     S.shifts=S.shifts.filter(s=>s.date!==date);save();closeSheet();render();toast("Day cleared.");return;
+  }
+  if(act==="close-toggle"){
+    const reasonEl=$("fClosedReason");
+    // Only the main "Mark closed" button uses the typed reason; the per-site buttons start blank.
+    toggleClosure(btn.dataset.date,btn.dataset.site||"",btn.dataset.reason&&reasonEl?reasonEl.value:"");return;
+  }
+  if(act==="close-reason"){
+    const c=(S.settings.closures||[]).find(x=>x.date===btn.dataset.date&&x.siteId===(btn.dataset.site||""));
+    const reasonEl=$("fClosedReason");
+    if(c&&reasonEl){c.reason=reasonEl.value.trim().slice(0,60);save();closeSheet();render();toast("Reason saved.");}
+    return;
   }
   if(act==="copy-day-start"){showCopyDay(btn.dataset.date);return;}
   if(act==="copy-target"){
