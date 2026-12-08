@@ -246,6 +246,12 @@ nav button.on{color:var(--nav-on)}nav b{display:block;font-size:20px}
 .chip{background:var(--c,#444);color:var(--chip-fg,#fff);border-radius:9px;padding:6px 8px;font-size:12px;font-weight:650;margin-bottom:5px;line-height:1.25;text-align:left;display:flex;flex-direction:column;gap:1px;white-space:normal;overflow:hidden;word-break:break-word;box-shadow:inset 0 1px 0 #ffffff2a}
 .chip .cn{font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;opacity:.92}
 .chip .cwho{font-size:12px;font-weight:750}
+/* Several people on one shift: one colored block, names stacked underneath */
+.chip .cnt{font-weight:650;text-transform:none;letter-spacing:0;margin-left:6px;opacity:.95}
+.chip.grp{gap:3px}
+.chip .cwho.pbad{background:var(--surface);color:var(--danger);border-radius:6px;padding:1px 6px;align-self:flex-start}
+.chip .cwho.copen{border:1.5px dashed currentColor;border-radius:6px;padding:0 6px;align-self:flex-start;font-weight:700}
+.grp-h{font-size:13px;font-weight:700;color:var(--m);margin:10px 0 -2px}
 .chip.open{background:var(--surface);color:var(--open);box-shadow:none;border:1.5px dashed var(--open)}
 .chip.open .cn,.chip.open .cwho{color:var(--open)}
 .chip.bad{outline:2px solid var(--danger);outline-offset:1px}
@@ -489,6 +495,49 @@ function findConflicts(shifts,settings){
   return issues;
 }
 function openShifts(shifts,weekStart){const set=new Set(weekDates(weekStart));return shifts.filter(s=>!s.employeeId&&set.has(s.date));}
+// ----- several people on the same site / day / shift -----
+// Every person on a shift is their own record (one shift = one person), so two people can share a
+// site, day and shift with no conflict. These helpers only group such records for display and counts.
+// Two records belong to the same "shift group" when site, date, shift type and times all match.
+function shiftGroupKey(s){return[s.siteId||"",s.date,s.templateId||"custom",s.start,s.end].join("|");}
+// Group a list of shifts. Each group lists the people on it (people), the unfilled spots (open),
+// how many are filled and the total. Groups keep the order the shifts first appear in.
+function groupShifts(list){
+  const map=new Map();
+  for(const s of list){
+    const k=shiftGroupKey(s);
+    let g=map.get(k);
+    if(!g){g={key:k,first:s,templateId:s.templateId,siteId:s.siteId,date:s.date,start:s.start,end:s.end,people:[],open:[],all:[]};map.set(k,g);}
+    g.all.push(s);
+    (s.employeeId?g.people:g.open).push(s);
+  }
+  return[...map.values()].map(g=>Object.assign(g,{filled:g.people.length,total:g.all.length}));
+}
+// Plan adding people to a shift. New people fill the shift's open spots first, then get new records.
+// "openSpots" extra unfilled records are added for people still to be found. Someone already on that
+// exact shift is skipped. Returns what to change; the caller applies it.
+function planAddPeople(shifts,base,empIds,openSpots,newIdFn){
+  const nid=newIdFn||defaultId;
+  const group=shifts.filter(s=>shiftGroupKey(s)===shiftGroupKey(base));
+  const have=new Set(group.filter(s=>s.employeeId).map(s=>s.employeeId));
+  const openRecs=group.filter(s=>!s.employeeId);
+  const fill=[],add=[];let skipped=0;
+  for(const e of empIds){
+    if(have.has(e)){skipped++;continue;}
+    have.add(e);
+    const o=openRecs.shift();
+    if(o)fill.push({id:o.id,employeeId:e});
+    else add.push(Object.assign({id:nid()},base,{employeeId:e,example:false}));
+  }
+  for(let i=0;i<(openSpots||0);i++)add.push(Object.assign({id:nid()},base,{employeeId:null,example:false}));
+  return{fill,add,skipped};
+}
+// "2 of 3 filled", "3 people", or "OPEN" wording for a group.
+function groupCountLabel(g){
+  if(g.total<2)return"";
+  if(!g.filled)return g.total+" spots open";
+  return g.open.length?g.filled+" of "+g.total+" filled":g.filled+" people";
+}
 let _seq=0;
 function defaultId(){_seq++;return"id-"+_seq+"-"+Date.now().toString(36);}
 function copyWeek(shifts,fromWeekStart,toWeekStart,newIdFn){const from=weekDates(fromWeekStart),to=weekDates(toWeekStart);const map=Object.fromEntries(from.map((d,i)=>[d,to[i]]));const nid=newIdFn||defaultId;return shifts.filter(s=>map[s.date]).map(s=>Object.assign({},s,{id:nid(),date:map[s.date],example:false}));}
@@ -587,7 +636,7 @@ function formatMonthCSV(shifts,employees,sites,templates,monthStart,filter){
   return rows.join("\n")+(rows.length?"\n":"");
 }
 
-if(typeof module!=="undefined")module.exports={isoDate,today,parseDate,addDays,startOfWeek,weekDates,parseHHMM,fmtHHMM,prettyTime,shiftHours,shiftInterval,overlaps,restHours,fmtHours,shortName,weekdayName,formatMD,formatWeekLabel,weekHours,hoursByEmployee,findConflicts,openShifts,copyWeek,copyDay,repeatShift,formatEmployeeShare,csvEscape,formatWeekCSV,startOfMonth,endOfMonth,addMonths,monthDates,monthGridDates,inMonth,formatMonthLabel,weekdayHeaders,initials,siteAbbrev,filterMonthShifts,monthHours,hoursByEmployeeMonth,openShiftsMonth,findConflictsMonth,formatMonthCSV};
+if(typeof module!=="undefined")module.exports={isoDate,today,parseDate,addDays,startOfWeek,weekDates,parseHHMM,fmtHHMM,prettyTime,shiftHours,shiftInterval,overlaps,restHours,fmtHours,shortName,weekdayName,formatMD,formatWeekLabel,weekHours,hoursByEmployee,findConflicts,openShifts,shiftGroupKey,groupShifts,planAddPeople,groupCountLabel,copyWeek,copyDay,repeatShift,formatEmployeeShare,csvEscape,formatWeekCSV,startOfMonth,endOfMonth,addMonths,monthDates,monthGridDates,inMonth,formatMonthLabel,weekdayHeaders,initials,siteAbbrev,filterMonthShifts,monthHours,hoursByEmployeeMonth,openShiftsMonth,findConflictsMonth,formatMonthCSV};
 
 </script>
 <script>
@@ -1124,7 +1173,22 @@ function renderWeek(){
       h+=`<div class="gcell tap ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${cellClosed?"closed":""}" data-act="cell" data-mode="${mode}" data-id="${row.id}" data-date="${d}">`;
       if(cellClosed)h+=closedTagHtml(cellClosed,true);
       if(!cellShifts.length&&!cellClosed)h+=`<span class="plus">+</span>`;
-      for(const s of cellShifts){
+      // By site: people sharing the same shift are stacked in one block. By person: one block per shift.
+      if(mode==="site")for(const g of groupShifts(cellShifts)){
+        const t=tpl(g.templateId);const tn=(t&&t.name)||"Custom";
+        const badOf=x=>{const e=emp(x.employeeId);return confShift.has(x.id)||(e&&conf.some(c=>c.type==="overhours"&&c.employeeId===e.id));};
+        if(g.total===1){
+          const s=g.first,e=emp(s.employeeId);
+          h+=`<div class="chip ${s.employeeId?"":"open"} ${badOf(s)?"bad":""}" style="${toneStyle(t)}"><span class="cn">${esc(tn)}</span><span class="cwho">${esc(e?displayName(e.name):"OPEN")}</span></div>`;
+        }else if(!g.filled){
+          h+=`<div class="chip open" style="${toneStyle(t)}"><span class="cn">${esc(tn)}</span><span class="cwho">OPEN × ${g.total}</span></div>`;
+        }else{
+          h+=`<div class="chip grp ${g.people.some(badOf)?"bad":""}" style="${toneStyle(t)}"><span class="cn">${esc(tn)}<span class="cnt">${esc(groupCountLabel(g))}</span></span>`
+            +g.people.map(x=>`<span class="cwho ${badOf(x)?"pbad":""}">${badOf(x)?"⚠ ":""}${esc(displayName((emp(x.employeeId)||{}).name))}</span>`).join("")
+            +g.open.map(()=>`<span class="cwho copen">OPEN</span>`).join("")+`</div>`;
+        }
+      }
+      else for(const s of cellShifts){
         const t=tpl(s.templateId);const e=emp(s.employeeId);
         const name=mode==="site"?(e?displayName(e.name):"OPEN"):(site(s.siteId)?displayName(site(s.siteId).name):"?");
         const overEmp=conf.some(c=>c.type==="overhours"&&e&&c.employeeId===e.id);
@@ -1305,9 +1369,21 @@ function renderMonth(){
     const somePartial=!dayClosed&&!closedScope?partialClosed(d):0;
     h+=`<div class="mday ${inM?"":"out"} ${d===todayStr?"today":""} ${isOpen?"has-open":""} ${dayClosed?"closed":""}" data-act="month-day" data-date="${d}">
       <div class="mdn"><span>${parseDate(d).getDate()}</span>${warn?`<span class="mflag" title="Conflict"></span>`:""}</div>${dayClosed?closedTagHtml(dayClosed,true):somePartial?`<span class="closed-tag">${somePartial} site${somePartial>1?"s":""} closed</span>`:""}`;
-    const shown=list.slice(0,maxChips);
-    const rest=list.length-shown.length;
-    for(const s of shown){
+    // People sharing one shift at one site show as a single chip with their names together.
+    const groups=groupShifts(list);
+    const shown=groups.slice(0,maxChips);
+    const rest=groups.length-shown.length;
+    for(const g of shown){
+      if(g.total>1){
+        const t=tpl(g.templateId),si=site(g.siteId);
+        const names=g.people.map(x=>shortName(cleanLabel((emp(x.employeeId)||{}).name))).join(", ");
+        const bad=g.people.some(x=>confShift.has(x.id));
+        const primary=g.filled?names:"OPEN × "+g.total;
+        const secondary=[(t&&t.name)||"Custom",filter.type==="site"?"":(si?displayName(si.name):""),groupCountLabel(g)].filter(Boolean).join(" · ");
+        h+=`<div class="mchip ${g.filled?"":"open"} ${bad?"bad":""}" style="${toneStyle(t)}"><span class="mn">${esc(primary)}</span><span class="ms">${esc(secondary)}</span></div>`;
+        continue;
+      }
+      const s=g.first;
       const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
       const color=(t&&t.color)||"#44403c";
       const who=e?displayName(e.name):"OPEN";
@@ -1379,6 +1455,8 @@ function showDayDetail(date){
   if(filter.type==="site"&&filter.id)list=list.filter(s=>s.siteId===filter.id);
   if(filter.type==="employee"&&filter.id)list=list.filter(s=>s.employeeId===filter.id);
   list.sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
+  list=orderByGroup(list);
+  const dayGroups=groupShifts(list);
   const issues=findConflictsMonth(S.shifts,monthSettings());
   const confShift=new Set(issues.flatMap(c=>c.shiftIds||[]));
   let h=`<div class="sheet-h"><h2>${esc(weekdayName(date,"long")+" "+formatMD(date))}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>`;
@@ -1389,12 +1467,14 @@ function showDayDetail(date){
   for(const s of list){
     const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
     const color=(t&&t.color)||"#44403c";
+    const dg=dayGroups.find(x=>x.first===s&&x.total>1);
+    if(dg)h+=groupHeaderHtml(dg);
     h+=`<button class="card-btn" data-act="edit-shift" data-sid="${s.id}">
       <div class="chip ${s.employeeId?"":"open"} ${confShift.has(s.id)?"bad":""}" style="${toneStyle(t)}">${esc((t&&t.name)||"Custom")} ${prettyTime(s.start)}–${prettyTime(s.end)}</div>
       <div><b>${esc(e?e.name:"OPEN — unfilled")}</b>${e&&e.role?`<div class="mut">${esc(e.role)}</div>`:""}
       <div class="mut">${esc(si?si.name:"")}</div></div></button>`;
   }
-  h+=`<button data-act="add-day-shift" data-date="${date}">+ Add shift</button>`;
+  h+=`<button data-act="add-day-shift" data-date="${date}">+ Add people / shift</button>`;
   h+=`<div class="row tight"><button class="s" data-act="copy-day-start" data-date="${date}">Copy this day…</button>
     <button class="s" data-act="clear-day" data-date="${date}">Clear this day</button></div>`;
   h+=closedControlsHtml(date,dayScope);
@@ -1458,10 +1538,10 @@ function printMonth(){
       const inM=inMonth(d,monthStart);
       const shut=closureFor(d,filter.type==="site"?filter.id:"");
       h+=`<td class="${inM?"":"out"} ${d===todayStr?"today":""} ${shut?"pclosed":""}"><b>${parseDate(d).getDate()}</b>${shut?`<div class="pclosed-tag">Site closed${shut.reason?" — "+esc(shut.reason):""}</div>`:""}`;
-      for(const s of list){
-        const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
-        const color=(t&&t.color)||"#444";
-        h+=`<div class="pchip" style="border-left-color:${printShiftColor(t)}"><b>${esc((t&&t.name)||"Custom")}</b> ${prettyTime(s.start)}–${prettyTime(s.end)}<br>${esc(e?e.name:"OPEN")}${filter.type!=="site"? " · "+esc(si?si.name:""):""}</div>`;
+      for(const g of groupShifts(list)){
+        const t=tpl(g.templateId),si=site(g.siteId);
+        const names=g.all.map(s=>{const e=emp(s.employeeId);return esc(e?e.name:"OPEN");}).join(", ");
+        h+=`<div class="pchip" style="border-left-color:${printShiftColor(t)}"><b>${esc((t&&t.name)||"Custom")}</b> ${prettyTime(g.start)}–${prettyTime(g.end)}${g.total>1?" ("+esc(groupCountLabel(g))+")":""}<br>${names}${filter.type!=="site"? " · "+esc(si?si.name:""):""}</div>`;
       }
       h+=`</td>`;
     }
@@ -1475,7 +1555,7 @@ function printMonth(){
     h+=`<tr><td>${esc(e.name)}</td><td>${esc(e.role||"")}</td><td>${fmtHours(x.hours)}</td></tr>`;
   }
   h+=`</tbody></table>`;
-  if(open.length){h+=`<h2>Open shifts (${open.length})</h2><ul>`;for(const s of open){const si=site(s.siteId),t=tpl(s.templateId);h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} · ${esc(si?si.name:"")}</li>`;}h+=`</ul>`;}
+  if(open.length){h+=`<h2>Open shifts (${open.length})</h2><ul>`;for(const g of groupShifts(open)){const s=g.first,si=site(s.siteId),t=tpl(s.templateId);h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} · ${esc(si?si.name:"")}${g.total>1?" × "+g.total:""}</li>`;}h+=`</ul>`;}
   if(issues.length){h+=`<h2>Conflicts</h2><ul>`;for(const c of issues){const e=emp(c.employeeId);h+=`<li>${esc(e?e.name:"Staff")}: ${esc(c.message)}</li>`;}h+=`</ul>`;}
   $("printArea").innerHTML=h;
   document.body.classList.add("printing");
@@ -1500,23 +1580,35 @@ function cellShifts(mode,id,date){
     .sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
 }
 
+// Small heading above a group of people on one shift, e.g. "Day 06:00–18:00 · 2 of 3 filled".
+function groupHeaderHtml(g){
+  const t=tpl(g.templateId);
+  return `<div class="grp-h">${esc((t&&t.name)||"Custom")} ${prettyTime(g.start)}–${prettyTime(g.end)} · ${esc(groupCountLabel(g))}</div>`;
+}
+// Put people on the same shift next to each other so they read as one group.
+function orderByGroup(list){return groupShifts(list).flatMap(g=>g.all);}
+
 function showCell(mode,id,date){
   UI.sheet={type:"cell",mode,id,date};
-  const list=cellShifts(mode,id,date);
+  const list=orderByGroup(cellShifts(mode,id,date));
   const row=mode==="site"?site(id):emp(id);
   const title=(row?row.name:"")+" · "+weekdayName(date,"short")+" "+formatMD(date);
   let h=`<div class="sheet-h"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>`;
   h+=closedNoteHtml(date,mode==="site"?id:"");
   if(!list.length)h+=`<p class="mut">No shifts yet. Tap below to add one.</p>`;
+  const cellGroups=groupShifts(list);
   for(const s of list){
     const t=tpl(s.templateId),e=emp(s.employeeId),si=site(s.siteId);
     const color=(t&&t.color)||"#44403c";
+    const cg=cellGroups.find(x=>x.first===s&&x.total>1);
+    if(cg)h+=groupHeaderHtml(cg);
+    // later people in the same group follow their header, so skip the header for them
     h+=`<button class="card-btn" data-act="edit-shift" data-sid="${s.id}">
       <div class="chip ${s.employeeId?"":"open"}" style="${toneStyle(t)}">${esc((t&&t.name)||"Custom")} ${prettyTime(s.start)}–${prettyTime(s.end)}</div>
       <div><b>${esc(e?e.name:"OPEN — unfilled")}</b>${e&&e.role?`<div class="mut">${esc(e.role)}</div>`:""}
       ${mode==="employee"?`<div class="mut">${esc(si?si.name:"")}</div>`:""}</div></button>`;
   }
-  h+=`<button data-act="add-shift" data-mode="${mode}" data-id="${id}" data-date="${date}">+ Add shift</button>`;
+  h+=`<button data-act="add-shift" data-mode="${mode}" data-id="${id}" data-date="${date}">+ Add people / shift</button>`;
   h+=`<div class="row tight"><button class="s" data-act="copy-day-start" data-date="${date}">Copy this day…</button>
     <button class="s" data-act="clear-day" data-date="${date}">Clear this day</button></div>`;
   // In By site view the cell belongs to one site, so closing here closes just that site that day.
@@ -1529,6 +1621,10 @@ function shiftForm(opts){
   const tpls=S.templates;
   const chosenTpl=existing?existing.templateId:(UI.sheet&&UI.sheet.templateId)||"";
   const chosenEmp=existing?existing.employeeId||"":(mode==="employee"?id:(UI.sheet&&UI.sheet.employeeId)||"");
+  // When adding in By site view, several people can be ticked at once (one shift record each).
+  const multi=mode==="site"&&!existing;
+  const picked=multi?((UI.sheet&&UI.sheet.employeeIds)||[]):[];
+  const openSpots=multi?((UI.sheet&&UI.sheet.openSpots)||0):0;
   const chosenSite=existing?existing.siteId:(mode==="site"?id:(UI.sheet&&UI.sheet.siteId)||"");
   const start=existing?existing.start:((UI.sheet&&UI.sheet.start)||(chosenTpl&&tpl(chosenTpl)?tpl(chosenTpl).start:"06:00"));
   const end=existing?existing.end:((UI.sheet&&UI.sheet.end)||(chosenTpl&&tpl(chosenTpl)?tpl(chosenTpl).end:"18:00"));
@@ -1559,21 +1655,33 @@ function shiftForm(opts){
     <p class="mut ${isCustom?"":"hide"}" id="customHint">If end is earlier than or the same as start, the shift runs overnight (or 24 hours).</p>`;
   if(mode==="site"){
     const roles=[...new Set(S.employees.map(e=>e.role).filter(Boolean))];
-    h+=`<label>Who’s working</label>`;
+    h+=`<label>${multi?"Who’s working — tap everyone on this shift":"Who’s working"}</label>`;
+    if(multi){
+      // Tell the scheduler who is already on this exact shift; new people fill open spots first.
+      const grp=groupShifts(S.shifts.filter(s=>shiftGroupKey(s)===shiftGroupKey({siteId:chosenSite,date,templateId:chosenTpl&&chosenTpl!=="custom"?chosenTpl:null,start,end})))[0];
+      if(grp)h+=`<div class="banner">Already on this shift: <b>${esc(grp.people.map(x=>displayName((emp(x.employeeId)||{}).name)).join(", ")||"nobody yet")}</b>${grp.open.length?` · ${grp.open.length} open spot${grp.open.length>1?"s":""} (new people fill these first)`:""}</div>`;
+    }
     if(S.employees.length>8)h+=`<input id="empFilt" placeholder="Filter names" value="${esc(UI.empFilt||"")}">`;
     if(roles.length>1)h+=`<div class="chips-row"><button type="button" class="mini ${!UI.roleFilt?"on":""}" data-act="role-filt" data-role="">All</button>${roles.map(r=>`<button type="button" class="mini ${UI.roleFilt===r?"on":""}" data-act="role-filt" data-role="${esc(r)}">${esc(r)}</button>`).join("")}</div>`;
     h+=`<div class="pick-list">`;
-    h+=`<button type="button" class="pick ${!chosenEmp?"on":""}" data-act="form-emp" data-id=""><b>Leave open</b><span class="mut">Unfilled — highlight on the board</span></button>`;
+    h+=`<button type="button" class="pick ${(multi?!picked.length:!chosenEmp)?"on":""}" data-act="form-emp" data-id=""><b>Leave open</b><span class="mut">Unfilled — highlight on the board</span></button>`;
     const filt=(UI.empFilt||"").toLowerCase();
     for(const e of S.employees){
       if(UI.roleFilt&&e.role!==UI.roleFilt)continue;
       if(filt&&!(e.name||"").toLowerCase().includes(filt))continue;
       const hrs=weekHours(others.concat(preview.employeeId===e.id?preview:[]),e.id,weekOf);
       const issues=findConflicts(others.concat({...preview,employeeId:e.id}),{minRestHours:+S.settings.minRestHours||8,maxWeekHours:+S.settings.maxWeekHours||60,weekStart:weekOf}).filter(c=>c.employeeId===e.id);
-      h+=`<button type="button" class="pick ${chosenEmp===e.id?"on":""}" data-act="form-emp" data-id="${e.id}"><b>${esc(e.name)}</b><span class="mut">${esc(e.role||"")}${hrs? " · "+fmtHours(hrs)+"h this week":""}</span>${issues.length?`<span class="warn-inline">${esc(issues[0].message)}</span>`:""}</button>`;
+      const isOn=multi?picked.includes(e.id):chosenEmp===e.id;
+      h+=`<button type="button" class="pick ${isOn?"on":""}" data-act="form-emp" data-id="${e.id}"><b>${isOn&&multi?"✓ ":""}${esc(e.name)}</b><span class="mut">${esc(e.role||"")}${hrs? " · "+fmtHours(hrs)+"h this week":""}</span>${issues.length?`<span class="warn-inline">${esc(issues[0].message)}</span>`:""}</button>`;
     }
     if(!S.employees.length)h+=`<p class="mut">Add staff in Setup first.</p>`;
     h+=`</div>`;
+    if(multi){
+      // Optional: leave extra spots open, shown on the board as "2 of 3 filled".
+      h+=`<label>Spots still open for other people</label><div class="chips-row">${[0,1,2,3,4,5].map(n=>`<button type="button" class="mini ${openSpots===n?"on":""}" data-act="form-open" data-n="${n}">${n}</button>`).join("")}</div>`;
+      const nOpen=openSpots||(picked.length?0:1);
+      h+=`<p class="mut">${picked.length} ${picked.length===1?"person":"people"} + ${nOpen} open spot${nOpen===1?"":"s"} = ${picked.length+nOpen} on this shift${picked.length&&nOpen?` (“${picked.length} of ${picked.length+nOpen} filled”)`:""}.</p>`;
+    }
   }else if(live.length){
     h+=`<div class="banner warn">${live.map(c=>esc(c.message)).join(" · ")}</div>`;
   }
@@ -1593,7 +1701,9 @@ function shiftForm(opts){
     for(const n of[0,1,2,3,4,5,6])h+=`<button type="button" class="mini ${(UI.sheet&&UI.sheet.extra||0)===n?"on":""}" data-act="form-extra" data-n="${n}">${n===0?"No":n+" day"+(n>1?"s":"")}</button>`;
     h+=`</div>`;
   }
-  h+=`<button data-act="save-shift">${existing?"Save changes":"Save shift"}</button>`;
+  h+=`<button data-act="save-shift">${existing?"Save changes":(multi&&picked.length>1?"Save "+picked.length+" people":"Save shift")}</button>`;
+  // From an existing shift, jump straight to adding another person to that same site, day and shift.
+  if(existing&&existing.siteId)h+=`<button class="s" data-act="add-to-shift" data-sid="${existing.id}">+ Add another person to this shift</button>`;
   if(existing)h+=`<button class="danger s" data-act="delete-shift" data-sid="${existing.id}">Delete shift</button>`;
   openSheet(h);
   const st=$("fStart"),en=$("fEnd");
@@ -1605,6 +1715,7 @@ function shiftForm(opts){
 
 function refreshForm(){
   if(!UI.sheet||(UI.sheet.type!=="add"&&UI.sheet.type!=="edit"))return;
+  const keepScroll=$("sheet")?$("sheet").scrollTop:0; // so ticking several people doesn't jump the list
   const existing=UI.sheet.type==="edit"?S.shifts.find(s=>s.id===UI.sheet.sid):null;
   if(UI.sheet.start||UI.sheet.end){
     /* keep */
@@ -1616,6 +1727,7 @@ function refreshForm(){
     start:UI.sheet.start||existing.start,
     end:UI.sheet.end||existing.end
   }):null});
+  if($("sheet"))$("sheet").scrollTop=keepScroll;
 }
 
 function beginAdd(mode,id,date){
@@ -1655,6 +1767,28 @@ function saveShiftFromForm(){
   // Adding a new shift on a closed day: ask first, never block.
   if(UI.sheet.type!=="edit"&&closureFor(UI.sheet.date,siteId)&&!confirm("This site is marked closed on that day. Add the shift anyway?"))return;
   const extra=+((UI.sheet&&UI.sheet.extra)||0);
+  // New shift in By site view: save everyone ticked (one record each) plus any open spots.
+  if(UI.sheet.type!=="edit"&&mode==="site"){
+    const ids=(UI.sheet.employeeIds&&UI.sheet.employeeIds.length)?UI.sheet.employeeIds:(UI.sheet.employeeId?[UI.sheet.employeeId]:[]);
+    const spots=(+UI.sheet.openSpots||0)||(ids.length?0:1); // nobody picked = one open shift, like before
+    let people=0,openMade=0,skipped=0;
+    for(let i=0;i<=extra;i++){
+      const day=addDays(UI.sheet.date,i);
+      const plan=planAddPeople(S.shifts,{date:day,siteId,templateId:times.templateId,start:times.start,end:times.end},ids,spots,uid);
+      for(const f of plan.fill){const rec=S.shifts.find(x=>x.id===f.id);if(rec){rec.employeeId=f.employeeId;rec.example=false;}}
+      S.shifts.push(...plan.add);
+      people+=plan.fill.length+plan.add.filter(x=>x.employeeId).length;
+      openMade+=plan.add.filter(x=>!x.employeeId).length;
+      skipped+=plan.skipped;
+    }
+    save();closeSheet();render();
+    const bits=[];
+    if(people)bits.push(people+" "+(people===1?"person":"people")+" scheduled");
+    if(openMade)bits.push(openMade+" open spot"+(openMade===1?"":"s")+" added");
+    if(skipped)bits.push(skipped+" already on the shift");
+    toast((bits.join(", ")||"Nothing to add")+".");
+    return;
+  }
   const base={
     date:UI.sheet.date,siteId,templateId:times.templateId,employeeId:employeeId||null,
     start:times.start,end:times.end,example:false
@@ -1724,9 +1858,12 @@ function renderToday(){
     if(shut)h+=`<div class="banner warn">${closedTagHtml(shut,false)}<div>Site closed today${shut.reason?" — "+esc(shut.reason):""}.${items.length?" The shifts below are kept.":""} <button class="link" data-act="cell" data-mode="site" data-id="${si.id}" data-date="${d}">Change</button></div></div>`;
     if(!items.length&&shut){}
     else if(!items.length)h+=`<p class="mut">No coverage today.</p><button class="s" data-act="cell" data-mode="site" data-id="${si.id}" data-date="${d}">+ Add a shift</button>`;
-    for(const s of items){
+    const itemGroups=groupShifts(items);
+    for(const s of orderByGroup(items)){
       const t=tpl(s.templateId),e=emp(s.employeeId);
       const color=(t&&t.color)||"#44403c";
+      const ig=itemGroups.find(x=>x.first===s&&x.total>1);
+      if(ig)h+=groupHeaderHtml(ig);
       h+=`<button class="card-btn" data-act="edit-shift" data-sid="${s.id}">
         <div class="chip ${s.employeeId?"":"open"} ${confShift.has(s.id)?"bad":""}" style="${toneStyle(t)}">${esc((t&&t.name)||"Custom")}<div>${prettyTime(s.start)}–${prettyTime(s.end)}</div></div>
         <div><b>${esc(e?e.name:"OPEN — unfilled")}</b><div class="mut">${esc(e&&e.role||"")} · ${fmtHours(shiftHours(s.start,s.end))}h</div></div></button>`;
@@ -1757,8 +1894,9 @@ function renderHours(){
   const opens=openShifts(S.shifts,UI.week);
   if(opens.length){
     h+=`<div class="card"><h3>Open shifts</h3><ul class="plain">`;
-    for(const s of opens){const si=site(s.siteId),t=tpl(s.templateId);
-      h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} ${prettyTime(s.start)}–${prettyTime(s.end)} · ${esc(si?si.name:"?")}</li>`;}
+    // Identical open spots (same site, day and shift) are listed once with a count.
+    for(const g of groupShifts(opens)){const s=g.first,si=site(s.siteId),t=tpl(s.templateId);
+      h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} ${prettyTime(s.start)}–${prettyTime(s.end)} · ${esc(si?si.name:"?")}${g.total>1?" × "+g.total:""}</li>`;}
     h+=`</ul></div>`;
   }
   $("hoursOut").innerHTML=h;
@@ -1911,8 +2049,10 @@ function printWeek(){
     for(const d of dates){
       const list=S.shifts.filter(s=>s.date===d&&s.siteId===si.id).sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
       const shut=closureFor(d,si.id);
-      h+=`<td${shut?` class="pclosed"`:""}>${shut?`<div class="pclosed-tag">Site closed${shut.reason?" — "+esc(shut.reason):""}</div>`:""}${list.map(s=>{const t=tpl(s.templateId),e=emp(s.employeeId);const color=(t&&t.color)||"#444";
-        return `<div class="pchip" style="border-left-color:${printShiftColor(t)}"><b>${esc((t&&t.name)||"Custom")}</b> ${prettyTime(s.start)}–${prettyTime(s.end)}<br>${esc(e?e.name:"OPEN")}${e&&e.role?" · "+esc(e.role):""}</div>`;}).join("")||"&nbsp;"}</td>`;
+      h+=`<td${shut?` class="pclosed"`:""}>${shut?`<div class="pclosed-tag">Site closed${shut.reason?" — "+esc(shut.reason):""}</div>`:""}${groupShifts(list).map(g=>{const t=tpl(g.templateId);
+        // one block per shift; every person on it is listed on their own line
+        const lines=g.all.map(s=>{const e=emp(s.employeeId);return esc(e?e.name:"OPEN")+(e&&e.role?" · "+esc(e.role):"");}).join("<br>");
+        return `<div class="pchip" style="border-left-color:${printShiftColor(t)}"><b>${esc((t&&t.name)||"Custom")}</b> ${prettyTime(g.start)}–${prettyTime(g.end)}${g.total>1?" ("+esc(groupCountLabel(g))+")":""}<br>${lines}</div>`;}).join("")||"&nbsp;"}</td>`;
     }
     h+=`</tr>`;
   }
@@ -1924,7 +2064,7 @@ function printWeek(){
   }
   h+=`</tbody></table>`;
   const opens=openShifts(S.shifts,UI.week);
-  if(opens.length){h+=`<h2>Open shifts</h2><ul>`;for(const s of opens){const si=site(s.siteId),t=tpl(s.templateId);h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} · ${esc(si?si.name:"")}</li>`;}h+=`</ul>`;}
+  if(opens.length){h+=`<h2>Open shifts</h2><ul>`;for(const g of groupShifts(opens)){const s=g.first,si=site(s.siteId),t=tpl(s.templateId);h+=`<li>${esc(weekdayName(s.date,"short"))} ${esc(formatMD(s.date))} · ${esc((t&&t.name)||"Custom")} · ${esc(si?si.name:"")}${g.total>1?" × "+g.total:""}</li>`;}h+=`</ul>`;}
   if(conf.length){h+=`<h2>Conflicts</h2><ul>`;for(const c of conf){const e=emp(c.employeeId);h+=`<li>${esc(e?e.name:"Staff")}: ${esc(c.message)}</li>`;}h+=`</ul>`;}
   $("printArea").innerHTML=h;
   document.body.classList.add("printing");
@@ -2053,7 +2193,27 @@ document.addEventListener("click",ev=>{
     if(btn.dataset.id!=="custom"&&tpl(btn.dataset.id)){UI.sheet.start=tpl(btn.dataset.id).start;UI.sheet.end=tpl(btn.dataset.id).end;}
     refreshForm();return;
   }
-  if(act==="form-emp"){UI.sheet.employeeId=btn.dataset.id;refreshForm();return;}
+  if(act==="form-emp"){
+    if(UI.sheet.type==="add"&&UI.sheet.mode==="site"){
+      // By site, adding: tapping a name ticks or unticks it; "Leave open" clears the ticks.
+      const eid=btn.dataset.id;
+      if(!eid)UI.sheet.employeeIds=[];
+      else{
+        const a=UI.sheet.employeeIds||(UI.sheet.employeeIds=[]);
+        const i=a.indexOf(eid);
+        if(i>=0)a.splice(i,1);else a.push(eid);
+      }
+      UI.sheet.employeeId=(UI.sheet.employeeIds||[])[0]||"";
+    }else UI.sheet.employeeId=btn.dataset.id;
+    refreshForm();return;
+  }
+  if(act==="form-open"){UI.sheet.openSpots=+btn.dataset.n||0;refreshForm();return;}
+  if(act==="add-to-shift"){
+    const s0=S.shifts.find(x=>x.id===btn.dataset.sid);if(!s0)return;
+    const from=UI.sheet&&UI.sheet.from;
+    UI.sheet={type:"add",mode:"site",id:s0.siteId,date:s0.date,templateId:s0.templateId||"custom",start:s0.start,end:s0.end,employeeId:"",employeeIds:[],openSpots:0,siteId:s0.siteId,extra:0,from};
+    shiftForm({mode:"site",id:s0.siteId,date:s0.date,existing:null});return;
+  }
   if(act==="form-site"){UI.sheet.siteId=btn.dataset.id;refreshForm();return;}
   if(act==="form-extra"){UI.sheet.extra=+btn.dataset.n||0;refreshForm();return;}
   if(act==="role-filt"){UI.roleFilt=btn.dataset.role||"";refreshForm();return;}
