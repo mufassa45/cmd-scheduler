@@ -437,11 +437,14 @@ function parseDate(dateStr){const [y,m,d]=String(dateStr).split("-").map(Number)
 function addDays(dateStr,n){const dt=parseDate(dateStr);dt.setDate(dt.getDate()+n);return isoDate(dt);}
 function startOfWeek(dateStr,weekStartsOn){weekStartsOn=weekStartsOn??0;const dt=parseDate(dateStr);const diff=(dt.getDay()-weekStartsOn+7)%7;dt.setDate(dt.getDate()-diff);return isoDate(dt);}
 function weekDates(weekStart){return[0,1,2,3,4,5,6].map(i=>addDays(weekStart,i));}
-function parseHHMM(s){if(s==null||s==="")return null;const m=/^(\d{1,2}):?(\d{2})(?::\d{2})?$/.exec(String(s).trim());if(!m)return null;const h=+m[1],min=+m[2];if(h>23||min>59)return null;return h*60+min;}
+function parseHHMM(s){if(s==null||s==="")return null;if(typeof s==="number")return isFinite(s)?((s%1440)+1440)%1440:null;let str=String(s).trim().replace(/[\u202f\u00a0]/g," ");const ap=/^(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([AaPp])\.?\s*[Mm]\.?$/.exec(str);if(ap){let h=+ap[1];const min=+(ap[2]||0);if(h<1||h>12||min>59)return null;const pm=ap[3].toLowerCase()==="p";if(h===12)h=pm?12:0;else if(pm)h+=12;return h*60+min;}const m=/^(\d{1,2}):?(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(str);if(!m)return null;const h=+m[1],min=+m[2];if(h>23||min>59)return null;return h*60+min;}
 function fmtHHMM(mins,colon){mins=((mins%1440)+1440)%1440;const h=Math.floor(mins/60),m=mins%60;return pad2(h)+(colon===false?"":":")+pad2(m);}
-function prettyTime(s){const n=typeof s==="number"?s:parseHHMM(s);return n==null?"":fmtHHMM(n,true);}
-function shiftHours(start,end){const s=typeof start==="number"?start:parseHHMM(start);const e=typeof end==="number"?end:parseHHMM(end);if(s==null||e==null)return 0;let d=e-s;if(d<=0)d+=1440;return d/60;}
-function shiftInterval(dateStr,start,end){const s=typeof start==="number"?start:parseHHMM(start);const e=typeof end==="number"?end:parseHHMM(end);if(s==null||e==null)return null;const[y,mo,d]=dateStr.split("-").map(Number);const startMs=Date.UTC(y,mo-1,d,Math.floor(s/60),s%60);let endMs=Date.UTC(y,mo-1,d,Math.floor(e/60),e%60);if(endMs<=startMs)endMs+=DAY_MS;return{start:startMs,end:endMs,hours:(endMs-startMs)/3600000};}
+function prettyTime(s){const n=parseHHMM(s);return n==null?"":fmtHHMM(n,true);}
+function shiftHours(start,end){const s=parseHHMM(start);const e=parseHHMM(end);if(s==null||e==null)return 0;let d=e-s;if(d<=0)d+=1440;return d/60;}
+// Hours for one saved shift. Custom-time shifts store their own start/end (templateId null or "custom").
+// If those times are missing, fall back to the shift template so preset shifts still count.
+function shiftHoursOf(shift,templates){if(!shift)return 0;let start=shift.start,end=shift.end;if((parseHHMM(start)==null||parseHHMM(end)==null)&&templates&&shift.templateId&&shift.templateId!=="custom"){const t=templates.find(x=>x&&x.id===shift.templateId);if(t){if(parseHHMM(start)==null)start=t.start;if(parseHHMM(end)==null)end=t.end;}}const h=shiftHours(start,end);return isFinite(h)?h:0;}
+function shiftInterval(dateStr,start,end){const s=parseHHMM(start);const e=parseHHMM(end);if(s==null||e==null)return null;const[y,mo,d]=dateStr.split("-").map(Number);const startMs=Date.UTC(y,mo-1,d,Math.floor(s/60),s%60);let endMs=Date.UTC(y,mo-1,d,Math.floor(e/60),e%60);if(endMs<=startMs)endMs+=DAY_MS;return{start:startMs,end:endMs,hours:(endMs-startMs)/3600000};}
 function overlaps(a,b){return a.start<b.end&&b.start<a.end;}
 function restHours(earlier,later){return(later.start-earlier.end)/3600000;}
 function fmtHours(h){if(h==null||isNaN(h))return"0";return String(Math.round(h*100)/100);}
@@ -452,8 +455,8 @@ function formatWeekLabel(weekStart){const a=parseDate(weekStart),end=parseDate(a
   if(a.getMonth()===end.getMonth()&&a.getFullYear()===end.getFullYear())return months[a.getMonth()]+" "+a.getDate()+"–"+end.getDate()+", "+a.getFullYear();
   if(a.getFullYear()===end.getFullYear())return months[a.getMonth()]+" "+a.getDate()+" – "+months[end.getMonth()]+" "+end.getDate()+", "+a.getFullYear();
   return months[a.getMonth()]+" "+a.getDate()+", "+a.getFullYear()+" – "+months[end.getMonth()]+" "+end.getDate()+", "+end.getFullYear();}
-function weekHours(shifts,employeeId,weekStart){const set=new Set(weekDates(weekStart));return shifts.filter(s=>s.employeeId===employeeId&&set.has(s.date)).reduce((sum,s)=>sum+shiftHours(s.start,s.end),0);}
-function hoursByEmployee(shifts,employees,weekStart){return employees.map(e=>({employeeId:e.id,name:e.name,role:e.role,hours:weekHours(shifts,e.id,weekStart)}));}
+function weekHours(shifts,employeeId,weekStart,templates){const set=new Set(weekDates(weekStart));return shifts.filter(s=>s.employeeId===employeeId&&set.has(s.date)).reduce((sum,s)=>sum+shiftHoursOf(s,templates),0);}
+function hoursByEmployee(shifts,employees,weekStart,templates){return employees.map(e=>({employeeId:e.id,name:e.name,role:e.role,hours:weekHours(shifts,e.id,weekStart,templates)}));}
 function findConflicts(shifts,settings){
   const minRest=settings.minRestHours??8,maxWeek=settings.maxWeekHours??60,weekStart=settings.weekStart;
   const issues=[];const byEmp={};
@@ -488,7 +491,7 @@ function findConflicts(shifts,settings){
       }
     }
     if(weekStart){
-      const hrs=weekHours(shifts,empId,weekStart);
+      const hrs=weekHours(shifts,empId,weekStart,settings.templates);
       if(hrs>maxWeek)issues.push({type:"overhours",employeeId:empId,shiftIds:[],dates:[weekStart],hours:hrs,message:fmtHours(hrs)+"h this week (limit "+fmtHours(maxWeek)+"h)"});
     }
   }
@@ -553,9 +556,9 @@ function formatEmployeeShare(emp,shifts,sites,templates,weekStart){
     const dayShifts=mine.filter(s=>s.date===d).sort((a,b)=>(parseHHMM(a.start)||0)-(parseHHMM(b.start)||0));
     if(!dayShifts.length)lines.push(weekdayName(d,"short")+" "+formatMD(d)+"  Off");
     else for(const s of dayShifts){const tpl=s.templateId&&tplBy[s.templateId];const site=siteBy[s.siteId];const label=tpl?tpl.name:"Custom";
-      lines.push(weekdayName(d,"short")+" "+formatMD(d)+"  "+label+" "+prettyTime(s.start)+"–"+prettyTime(s.end)+"  "+(site?site.name:"Unknown site")+"  ("+fmtHours(shiftHours(s.start,s.end))+"h)");}
+      lines.push(weekdayName(d,"short")+" "+formatMD(d)+"  "+label+" "+prettyTime(s.start)+"–"+prettyTime(s.end)+"  "+(site?site.name:"Unknown site")+"  ("+fmtHours(shiftHoursOf(s))+"h)");}
   }
-  lines.push("","Total: "+fmtHours(weekHours(shifts,emp.id,weekStart))+" hours");
+  lines.push("","Total: "+fmtHours(weekHours(shifts,emp.id,weekStart,templates))+" hours");
   return lines.join("\n");
 }
 function csvEscape(s){s=String(s??"");return/[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
@@ -573,7 +576,7 @@ function formatWeekCSV(shifts,employees,sites,templates,weekStart){
   const rows=[header.join(",")];
   for(const s of weekShifts){
     const emp=empBy[s.employeeId]||{},site=siteBy[s.siteId]||{},tpl=tplBy[s.templateId]||{};
-    rows.push([s.date,weekdayName(s.date,"short"),site.name||"",site.client||"",tpl.name||"Custom",prettyTime(s.start),prettyTime(s.end),fmtHours(shiftHours(s.start,s.end)),emp.name||"OPEN",emp.role||"",emp.phone||""].map(csvEscape).join(","));
+    rows.push([s.date,weekdayName(s.date,"short"),site.name||"",site.client||"",tpl.name||"Custom",prettyTime(s.start),prettyTime(s.end),fmtHours(shiftHoursOf(s)),emp.name||"OPEN",emp.role||"",emp.phone||""].map(csvEscape).join(","));
   }
   return rows.join("\n")+(rows.length?"\n":"");
 }
@@ -589,8 +592,8 @@ function weekdayHeaders(weekStartsOn,kind){const src=kind==="long"?["Sunday","Mo
 function initials(name){const p=String(name||"").trim().split(/\s+/).filter(Boolean);if(!p.length)return"—";if(p.length===1)return p[0].slice(0,2).toUpperCase();return(p[0][0]+p[p.length-1][0]).toUpperCase();}
 function siteAbbrev(name){const p=String(name||"").trim().split(/\s+/).filter(w=>/[A-Za-z0-9]/.test(w));if(!p.length)return"?";if(p.length===1)return p[0].slice(0,3);return p.map(w=>w[0]).join("").slice(0,3).toUpperCase();}
 function filterMonthShifts(shifts,monthStart,filter){const set=new Set(monthDates(monthStart));filter=filter||{type:"all"};return shifts.filter(s=>{if(!set.has(s.date))return false;if(filter.type==="site"&&filter.id&&s.siteId!==filter.id)return false;if(filter.type==="employee"&&filter.id&&s.employeeId!==filter.id)return false;return true;});}
-function monthHours(shifts,employeeId,monthStart,filter){return filterMonthShifts(shifts,monthStart,filter).filter(s=>s.employeeId===employeeId).reduce((sum,s)=>sum+shiftHours(s.start,s.end),0);}
-function hoursByEmployeeMonth(shifts,employees,monthStart,filter){return employees.map(e=>({employeeId:e.id,name:e.name,role:e.role,hours:monthHours(shifts,e.id,monthStart,filter)}));}
+function monthHours(shifts,employeeId,monthStart,filter,templates){return filterMonthShifts(shifts,monthStart,filter).filter(s=>s.employeeId===employeeId).reduce((sum,s)=>sum+shiftHoursOf(s,templates),0);}
+function hoursByEmployeeMonth(shifts,employees,monthStart,filter,templates){return employees.map(e=>({employeeId:e.id,name:e.name,role:e.role,hours:monthHours(shifts,e.id,monthStart,filter,templates)}));}
 function openShiftsMonth(shifts,monthStart,filter){return filterMonthShifts(shifts,monthStart,filter).filter(s=>!s.employeeId);}
 function findConflictsMonth(shifts,settings){
   const monthStart=startOfMonth(settings.monthStart),weekStartsOn=settings.weekStartsOn??0;
@@ -631,12 +634,12 @@ function formatMonthCSV(shifts,employees,sites,templates,monthStart,filter){
   const rows=[header.join(",")];
   for(const s of monthShifts){
     const emp=empBy[s.employeeId]||{},site=siteBy[s.siteId]||{},tpl=tplBy[s.templateId]||{};
-    rows.push([s.date,weekdayName(s.date,"short"),site.name||"",site.client||"",tpl.name||"Custom",prettyTime(s.start),prettyTime(s.end),fmtHours(shiftHours(s.start,s.end)),emp.name||"OPEN",emp.role||"",emp.phone||""].map(csvEscape).join(","));
+    rows.push([s.date,weekdayName(s.date,"short"),site.name||"",site.client||"",tpl.name||"Custom",prettyTime(s.start),prettyTime(s.end),fmtHours(shiftHoursOf(s)),emp.name||"OPEN",emp.role||"",emp.phone||""].map(csvEscape).join(","));
   }
   return rows.join("\n")+(rows.length?"\n":"");
 }
 
-if(typeof module!=="undefined")module.exports={isoDate,today,parseDate,addDays,startOfWeek,weekDates,parseHHMM,fmtHHMM,prettyTime,shiftHours,shiftInterval,overlaps,restHours,fmtHours,shortName,weekdayName,formatMD,formatWeekLabel,weekHours,hoursByEmployee,findConflicts,openShifts,shiftGroupKey,groupShifts,planAddPeople,groupCountLabel,copyWeek,copyDay,repeatShift,formatEmployeeShare,csvEscape,formatWeekCSV,startOfMonth,endOfMonth,addMonths,monthDates,monthGridDates,inMonth,formatMonthLabel,weekdayHeaders,initials,siteAbbrev,filterMonthShifts,monthHours,hoursByEmployeeMonth,openShiftsMonth,findConflictsMonth,formatMonthCSV};
+if(typeof module!=="undefined")module.exports={isoDate,today,parseDate,addDays,startOfWeek,weekDates,parseHHMM,fmtHHMM,prettyTime,shiftHours,shiftHoursOf,shiftInterval,overlaps,restHours,fmtHours,shortName,weekdayName,formatMD,formatWeekLabel,weekHours,hoursByEmployee,findConflicts,openShifts,shiftGroupKey,groupShifts,planAddPeople,groupCountLabel,copyWeek,copyDay,repeatShift,formatEmployeeShare,csvEscape,formatWeekCSV,startOfMonth,endOfMonth,addMonths,monthDates,monthGridDates,inMonth,formatMonthLabel,weekdayHeaders,initials,siteAbbrev,filterMonthShifts,monthHours,hoursByEmployeeMonth,openShiftsMonth,findConflictsMonth,formatMonthCSV};
 
 </script>
 <script>
@@ -1161,7 +1164,7 @@ function renderWeek(){
   for(const row of rows){
     const label=displayName(row.name);
     const sub=mode==="site"?(row.client||""):(row.role||"");
-    const hours=mode==="employee"?weekHours(S.shifts,row.id,UI.week):null;
+    const hours=mode==="employee"?weekHours(S.shifts,row.id,UI.week,S.templates):null;
     const over=hours!=null&&hours>(+S.settings.maxWeekHours||60);
     h+=`<div class="gcell sticky-col rlab"><b class="clip">${esc(label)}</b>${sub?`<div class="mut clip">${esc(sub)}</div>`:""}${hours!=null?`<div class="hrs ${over?"bad":""}">${fmtHours(hours)}h</div>`:""}</div>`;
     for(const d of dates){
@@ -1201,7 +1204,7 @@ function renderWeek(){
     }
   }
   h+=`</div></div>`;
-  const hours=hoursByEmployee(S.shifts,S.employees,UI.week);
+  const hours=hoursByEmployee(S.shifts,S.employees,UI.week,S.templates);
   if(S.employees.length){
     h+=`<div class="hours-strip no-print"><span class="hours-label">Week totals</span>${hours.map(x=>{
       const over=x.hours>(+S.settings.maxWeekHours||60);
@@ -1432,7 +1435,7 @@ function renderMonth(){
     h+=`</button>`;
   }
   h+=`</div>`;
-  const hours=hoursByEmployeeMonth(S.shifts,S.employees,monthStart,filter);
+  const hours=hoursByEmployeeMonth(S.shifts,S.employees,monthStart,filter,S.templates);
   if(S.employees.length){
     const shownHours=filter.type==="employee"&&filter.id?hours.filter(x=>x.employeeId===filter.id):hours.filter(x=>x.hours>0||filter.type==="all");
     if(shownHours.length){
@@ -1549,7 +1552,7 @@ function printMonth(){
   }
   h+=`</tbody></table></div>`;
   h+=`<h2>Hours this month</h2><table class="pt tight"><thead><tr><th>Staff</th><th>Role</th><th>Hours</th></tr></thead><tbody>`;
-  for(const x of hoursByEmployeeMonth(S.shifts,S.employees,monthStart,filter)){
+  for(const x of hoursByEmployeeMonth(S.shifts,S.employees,monthStart,filter,S.templates)){
     const e=emp(x.employeeId);if(!e)continue;
     if(filter.type!=="all"&&!x.hours)continue;
     h+=`<tr><td>${esc(e.name)}</td><td>${esc(e.role||"")}</td><td>${fmtHours(x.hours)}</td></tr>`;
@@ -1652,7 +1655,7 @@ function shiftForm(opts){
   }
   h+=`<button type="button" class="pick ${isCustom?"on":""}" data-act="form-tpl" data-id="custom"><span class="swatch" style="background:#44403c"></span><b>Custom times</b></button></div>`;
   h+=`<div class="row ${isCustom?"":"hide"}" id="customTimes"><div><label>Start</label><input type="time" id="fStart" value="${esc(start)}"></div><div><label>End</label><input type="time" id="fEnd" value="${esc(end)}"></div></div>
-    <p class="mut ${isCustom?"":"hide"}" id="customHint">If end is earlier than or the same as start, the shift runs overnight (or 24 hours).</p>`;
+    <p class="mut ${isCustom?"":"hide"}" id="customHint">${isCustom?fmtHours(shiftHours(start,end))+"h · ":""}If end is earlier than or the same as start, the shift runs overnight (or 24 hours).</p>`;
   if(mode==="site"){
     const roles=[...new Set(S.employees.map(e=>e.role).filter(Boolean))];
     h+=`<label>${multi?"Who’s working — tap everyone on this shift":"Who’s working"}</label>`;
@@ -1669,7 +1672,7 @@ function shiftForm(opts){
     for(const e of S.employees){
       if(UI.roleFilt&&e.role!==UI.roleFilt)continue;
       if(filt&&!(e.name||"").toLowerCase().includes(filt))continue;
-      const hrs=weekHours(others.concat(preview.employeeId===e.id?preview:[]),e.id,weekOf);
+      const hrs=weekHours(others.concat(preview.employeeId===e.id?preview:[]),e.id,weekOf,S.templates);
       const issues=findConflicts(others.concat({...preview,employeeId:e.id}),{minRestHours:+S.settings.minRestHours||8,maxWeekHours:+S.settings.maxWeekHours||60,weekStart:weekOf}).filter(c=>c.employeeId===e.id);
       const isOn=multi?picked.includes(e.id):chosenEmp===e.id;
       h+=`<button type="button" class="pick ${isOn?"on":""}" data-act="form-emp" data-id="${e.id}"><b>${isOn&&multi?"✓ ":""}${esc(e.name)}</b><span class="mut">${esc(e.role||"")}${hrs? " · "+fmtHours(hrs)+"h this week":""}</span>${issues.length?`<span class="warn-inline">${esc(issues[0].message)}</span>`:""}</button>`;
@@ -1707,14 +1710,29 @@ function shiftForm(opts){
   if(existing)h+=`<button class="danger s" data-act="delete-shift" data-sid="${existing.id}">Delete shift</button>`;
   openSheet(h);
   const st=$("fStart"),en=$("fEnd");
-  if(st)st.addEventListener("change",()=>{if(UI.sheet){UI.sheet.start=st.value;refreshForm();}});
-  if(en)en.addEventListener("change",()=>{if(UI.sheet){UI.sheet.end=en.value;refreshForm();}});
+  const rememberTime=(el,key)=>()=>{if(!UI.sheet||!el)return;if(el.value)UI.sheet[key]=el.value;};
+  if(st){st.addEventListener("input",rememberTime(st,"start"));st.addEventListener("change",rememberTime(st,"start"));}
+  if(en){en.addEventListener("input",rememberTime(en,"end"));en.addEventListener("change",rememberTime(en,"end"));}
   const filtEl=$("empFilt");
   if(filtEl)filtEl.addEventListener("input",()=>{const pos=filtEl.selectionStart;UI.empFilt=filtEl.value;refreshForm();const el=$("empFilt");if(el){el.focus();if(pos!=null)el.setSelectionRange(pos,pos);}});
 }
 
+// Custom start/end live in the time inputs until change. Copy them onto the sheet
+// before the form is rebuilt, otherwise a later tap (person, repeat, site) redraws
+// the inputs from the previous preset and the custom times are never saved.
+function captureCustomTimes(){
+  if(!UI.sheet||(UI.sheet.type!=="add"&&UI.sheet.type!=="edit"))return;
+  const tId=UI.sheet.templateId;
+  const custom=!tId||tId==="custom"||!tpl(tId);
+  if(!custom)return;
+  const st=$("fStart"),en=$("fEnd");
+  if(st&&st.value)UI.sheet.start=st.value;
+  if(en&&en.value)UI.sheet.end=en.value;
+}
+
 function refreshForm(){
   if(!UI.sheet||(UI.sheet.type!=="add"&&UI.sheet.type!=="edit"))return;
+  captureCustomTimes();
   const keepScroll=$("sheet")?$("sheet").scrollTop:0; // so ticking several people doesn't jump the list
   const existing=UI.sheet.type==="edit"?S.shifts.find(s=>s.id===UI.sheet.sid):null;
   if(UI.sheet.start||UI.sheet.end){
@@ -1747,6 +1765,7 @@ function beginEdit(sid){
 function currentFormTimes(){
   const tId=UI.sheet&&UI.sheet.templateId;
   if(tId&&tId!=="custom"&&tpl(tId)){const t=tpl(tId);return{start:t.start,end:t.end,templateId:t.id};}
+  captureCustomTimes();
   const st=($("fStart")&&$("fStart").value)||(UI.sheet&&UI.sheet.start)||"06:00";
   const en=($("fEnd")&&$("fEnd").value)||(UI.sheet&&UI.sheet.end)||"18:00";
   return{start:prettyTime(st)||st,end:prettyTime(en)||en,templateId:null};
@@ -1866,7 +1885,7 @@ function renderToday(){
       if(ig)h+=groupHeaderHtml(ig);
       h+=`<button class="card-btn" data-act="edit-shift" data-sid="${s.id}">
         <div class="chip ${s.employeeId?"":"open"} ${confShift.has(s.id)?"bad":""}" style="${toneStyle(t)}">${esc((t&&t.name)||"Custom")}<div>${prettyTime(s.start)}–${prettyTime(s.end)}</div></div>
-        <div><b>${esc(e?e.name:"OPEN — unfilled")}</b><div class="mut">${esc(e&&e.role||"")} · ${fmtHours(shiftHours(s.start,s.end))}h</div></div></button>`;
+        <div><b>${esc(e?e.name:"OPEN — unfilled")}</b><div class="mut">${esc(e&&e.role||"")} · ${fmtHours(shiftHoursOf(s))}h</div></div></button>`;
     }
     h+=`</div>`;
   }
@@ -1875,7 +1894,7 @@ function renderToday(){
 
 function renderHours(){
   const max=+S.settings.maxWeekHours||60;
-  const hours=hoursByEmployee(S.shifts,S.employees,UI.week).sort((a,b)=>b.hours-a.hours);
+  const hours=hoursByEmployee(S.shifts,S.employees,UI.week,S.templates).sort((a,b)=>b.hours-a.hours);
   const conf=conflictsThisWeek();
   let h=`<div class="card"><h2>Hours · ${esc(formatWeekLabel(UI.week))}</h2>
     <p class="mut">Limit is ${fmtHours(max)} hours (change it in Setup). Tap a name to text them this week’s shifts.</p></div>`;
@@ -2058,7 +2077,7 @@ function printWeek(){
   }
   h+=`</tbody></table>`;
   h+=`<h2>Hours</h2><table class="pt tight"><thead><tr><th>Staff</th><th>Role</th><th>Hours</th></tr></thead><tbody>`;
-  for(const x of hoursByEmployee(S.shifts,S.employees,UI.week)){
+  for(const x of hoursByEmployee(S.shifts,S.employees,UI.week,S.templates)){
     const e=emp(x.employeeId);if(!e)continue;
     h+=`<tr><td>${esc(e.name)}</td><td>${esc(e.role||"")}</td><td>${fmtHours(x.hours)}${x.hours>(+S.settings.maxWeekHours||60)?" (over cap)":""}</td></tr>`;
   }
